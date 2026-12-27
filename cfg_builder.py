@@ -5,8 +5,35 @@ from proto_deserializer import Deserializer
 from vm_opcode_table import OPCODES
 
 
-JUMP_UNCONDITIONAL = {119}
-JUMP_CONDITIONAL = {2, 12, 26, 27, 28, 29, 39, 57, 73, 82, 89, 94, 98, 99, 103}
+UNCOND_JUMP_FIELD = {
+    119: 'operand_E',
+    53: 'operand_lp',
+    83: 'operand_lp',
+}
+
+COND_JUMP_FIELD = {
+    2: 'operand_E',
+    12: 'operand_S',
+    26: 'operand_lp',
+    27: 'operand_E',
+    28: 'operand_S',
+    29: 'operand_E',
+    30: 'operand_S',
+    39: 'operand_S',
+    57: 'operand_S',
+    73: 'operand_E',
+    82: 'operand_lp',
+    89: 'operand_S',
+    94: 'operand_E',
+    98: 'operand_S',
+    99: 'operand_E',
+    103: 'operand_lp',
+}
+
+RETURN_OPS = {19, 35, 38, 46, 70, 77, 87, 96}
+
+JUMP_UNCONDITIONAL = set(UNCOND_JUMP_FIELD.keys())
+JUMP_CONDITIONAL = set(COND_JUMP_FIELD.keys())
 
 
 def is_control_flow(opcode):
@@ -19,10 +46,14 @@ def build_basic_blocks(proto):
     leaders = {0}
 
     for i, op in enumerate(opcodes):
-        if is_control_flow(op):
-            target = proto['operand_E'][i]
+        field = UNCOND_JUMP_FIELD.get(op) or COND_JUMP_FIELD.get(op)
+        if field:
+            target = proto[field][i]
             if isinstance(target, int) and 0 <= target < n:
                 leaders.add(target)
+            if i + 1 < n:
+                leaders.add(i + 1)
+        elif op in RETURN_OPS:
             if i + 1 < n:
                 leaders.add(i + 1)
 
@@ -51,20 +82,22 @@ def build_cfg(proto, blocks):
             continue
         op = opcodes[last_idx]
 
-        if op in JUMP_UNCONDITIONAL:
-            target = proto['operand_E'][last_idx]
+        if op in UNCOND_JUMP_FIELD:
+            target = proto[UNCOND_JUMP_FIELD[op]][last_idx]
             if isinstance(target, int):
                 tb = block_containing(blocks, target)
                 if tb != -1:
                     edges[bi].append(('jmp', tb))
-        elif op in JUMP_CONDITIONAL:
-            target = proto['operand_E'][last_idx]
+        elif op in COND_JUMP_FIELD:
+            target = proto[COND_JUMP_FIELD[op]][last_idx]
             if isinstance(target, int):
                 tb = block_containing(blocks, target)
                 if tb != -1:
                     edges[bi].append(('true', tb))
             if bi + 1 < len(blocks):
                 edges[bi].append(('false', bi + 1))
+        elif op in RETURN_OPS:
+            pass
         else:
             if bi + 1 < len(blocks):
                 edges[bi].append(('fall', bi + 1))

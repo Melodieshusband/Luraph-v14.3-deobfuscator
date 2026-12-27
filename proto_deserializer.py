@@ -2,6 +2,7 @@ import struct
 import sys
 
 SP_BIAS = 0xD97D
+R_COUNT_BIAS = 0x2680
 OP_BIAS = 0x3C3A
 
 TYPE_CONST = 4
@@ -53,13 +54,14 @@ class Cursor:
 
 
 class Deserializer:
-    def __init__(self, data, sp_bias=SP_BIAS, op_bias=OP_BIAS):
+    def __init__(self, data, sp_bias=SP_BIAS, r_count_bias=R_COUNT_BIAS, op_bias=OP_BIAS):
         self.cur = Cursor(data)
         self.D = None
         self.wrap = False
         self.Pp = []
         self.H = {}
         self.sp_bias = sp_bias
+        self.r_count_bias = r_count_bias
         self.op_bias = op_bias
 
     def qp(self):
@@ -97,7 +99,7 @@ class Deserializer:
         return ('unresolved_const', idx)
 
     def read_upvalue_section(self):
-        r_count = self.qp() - self.op_bias
+        r_count = self.qp() - self.r_count_bias
         if r_count < 0 or r_count > 200000:
             raise ValueError(f'implausible r-count {r_count} at pos {self.cur.pos}')
         return r_count
@@ -169,10 +171,12 @@ class Deserializer:
             elif d_val == TYPE_PATCH:
                 self.Pp.append((s, b, rp_final))
 
+        extra_v3 = self.qp()
         z = self._read_jump_table()
 
         proto = {
             'numparams': numparams,
+            'extra_v3': extra_v3,
             'opcodes': op,
             'operand_G': Q,
             'operand_l': x,
